@@ -433,6 +433,26 @@ const restaurants = [
   }
 ];
 
+// Reliable Google Maps link using the verified Place ID (works on desktop & mobile,
+// unlike guessed "cid" numbers which can point to the wrong place or 404).
+function mapsLink(r) {
+  const q = encodeURIComponent(r.name + ' ' + r.address);
+  return `https://www.google.com/maps/search/?api=1&query=${q}&query_place_id=${r.placeId}`;
+}
+
+// Inline SVG placeholder (no network request needed) — guarantees a photo box
+// always renders even if the external stock-photo CDN is blocked/unreachable
+// (this is what was causing photos to disappear on some mobile networks).
+const CAT_EMOJI = { '早午餐': '🍳', '義式': '🍝', '日式': '🍣', '台式': '🍜', '港式': '🥟', '美式': '🍔' };
+function placeholderDataUri(cat) {
+  const emoji = CAT_EMOJI[cat] || '🍽️';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400">
+    <rect width="100%" height="100%" fill="#f5ede0"/>
+    <text x="50%" y="52%" font-size="140" text-anchor="middle" dominant-baseline="central">${emoji}</text>
+  </svg>`;
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+}
+
 function starsHtml(rating) {
   const full = Math.floor(rating);
   const half = rating - full >= 0.5;
@@ -451,12 +471,12 @@ function buildCards() {
     if (active !== 'all' && r.cat !== active) return;
     const div = document.createElement('a');
     div.className = 'restaurant-card';
-    div.href = r.gmapUrl;
+    div.href = mapsLink(r);
     div.target = '_blank';
     div.rel = 'noopener noreferrer';
     div.dataset.id = r.id;
     div.innerHTML = `
-      <img class="card-img" src="${r.imgFallback}" alt="${r.name}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=80'" />
+      <img class="card-img" src="${r.imgFallback}" alt="${r.name}" loading="lazy" onerror="this.onerror=null;this.src='${placeholderDataUri(r.cat)}'" />
       <div class="card-body">
         <div class="card-name">${r.name}</div>
         <div class="card-tags">${r.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>
@@ -537,12 +557,12 @@ function initMap() {
     window._markers[r.id] = marker;
 
     const popupHtml = `<div class="popup">
-      <img src="${r.imgFallback}" alt="${r.name}" onerror="this.style.display='none'" />
+      <img src="${r.imgFallback}" alt="${r.name}" onerror="this.onerror=null;this.src='${placeholderDataUri(r.cat)}'" />
       <div class="popup-name">${r.name}</div>
       <div class="popup-rating">${starsHtml(r.rating)} ${r.rating} (${r.ratingCount.toLocaleString()}評)</div>
       <div class="popup-addr">📍 ${r.address}</div>
       <div class="popup-hours">🕐 ${r.hours}</div>
-      <a class="popup-link" href="${r.gmapUrl}" target="_blank" rel="noopener">Google Maps →</a>
+      <a class="popup-link" href="${mapsLink(r)}" target="_blank" rel="noopener">Google Maps →</a>
     </div>`;
 
     marker.bindPopup(popupHtml, { maxWidth: 260 });
