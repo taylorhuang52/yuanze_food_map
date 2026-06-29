@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>元智大學周邊美食地圖</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700;900&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root {
+    --ink: #1a1208;
+    --paper: #fdf8f0;
+    --warm-mid: #f5ede0;
+    --accent: #c84b2f;
+    --accent-light: #f0cfc5;
+    --gold: #b8860b;
+    --muted: #7a6b5a;
+    --card-bg: #fffdf9;
+    --border: #e8ddd0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Noto Sans TC', sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    background: var(--ink);
+    padding: 48px 24px 40px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 30% 60%, #c84b2f22 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 20%, #b8860b1a 0%, transparent 50%);
+  }
+  .hero-eyebrow {
+    font-size: 11px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 12px;
+    position: relative;
+  }
+  .hero h1 {
+    font-family: 'Noto Serif TC', serif;
+    font-size: clamp(28px, 6vw, 52px);
+    font-weight: 900;
+    color: #fff;
+    line-height: 1.15;
+    position: relative;
+  }
+  .hero h1 span {
+    color: var(--accent);
+  }
+  .hero-sub {
+    margin-top: 14px;
+    color: #b0a090;
+    font-size: 14px;
+    letter-spacing: 1px;
+    position: relative;
+  }
+  .hero-rule {
+    width: 48px;
+    height: 2px;
+    background: var(--accent);
+    margin: 20px auto 0;
+    position: relative;
+  }
+
+  /* ── Filter bar ── */
+  .filter-bar {
+    background: var(--warm-mid);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .filter-btn {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'Noto Sans TC', sans-serif;
+    font-size: 13px;
+    padding: 6px 16px;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .filter-btn:hover, .filter-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* ── Map + list layout ── */
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    height: calc(100vh - 220px);
+    min-height: 500px;
+  }
+  @media(max-width: 900px) {
+    .layout { grid-template-columns: 1fr; height: auto; }
+    #map { height: 340px; }
+    .list-panel { height: auto; max-height: none; }
+  }
+
+  /* ── Map ── */
+  #map {
+    width: 100%;
+    height: 100%;
+    min-height: 400px;
+    border-right: 1px solid var(--border);
+  }
+
+  /* ── List panel ── */
+  .list-panel {
+    overflow-y: auto;
+    background: var(--card-bg);
+  }
+  .list-header {
+    padding: 16px 20px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  .restaurant-card {
+    display: flex;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background .15s;
+    text-decoration: none;
+    color: inherit;
+  }
+  .restaurant-card:hover {
+    background: var(--accent-light);
+  }
+  .restaurant-card.highlighted {
+    background: var(--accent-light);
+    border-left: 3px solid var(--accent);
+  }
+  .card-img {
+    width: 70px;
+    height: 70px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: var(--warm-mid);
+  }
+  .card-body { flex: 1; min-width: 0; }
+  .card-name {
+    font-family: 'Noto Serif TC', serif;
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 5px; }
+  .tag {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--warm-mid);
+    color: var(--muted);
+  }
+  .card-meta {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stars { color: var(--gold); letter-spacing: -1px; }
+  .card-address {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── Popup ── */
+  .leaflet-popup-content-wrapper {
+    border-radius: 10px !important;
+    padding: 0 !important;
+    box-shadow: 0 6px 24px #0002 !important;
+    overflow: hidden;
+  }
+  .leaflet-popup-content { margin: 0; }
+  .popup {
+    font-family: 'Noto Sans TC', sans-serif;
+    padding: 14px;
+    max-width: 240px;
+    min-width: 200px;
+  }
+  .popup img {
+    width: 100%;
+    height: 110px;
+    object-fit: cover;
+    border-radius: 6px;
+    margin-bottom: 8px;
+  }
+  .popup-name {
+    font-family: 'Noto Serif TC', serif;
+    font-weight: 700;
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+  .popup-rating { color: var(--gold); font-size: 12px; margin-bottom: 4px; }
+  .popup-addr { font-size: 11px; color: #888; margin-bottom: 8px; }
+  .popup-hours { font-size: 11px; color: #555; margin-bottom: 8px; }
+  .popup-link {
+    display: inline-block;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    padding: 5px 14px;
+    border-radius: 20px;
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .popup-link:hover { background: #a33822; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="hero-eyebrow">元智大學 ✦ 15分鐘車程</div>
+  <h1>周邊<span>美食</span>地圖</h1>
+  <p class="hero-sub">精選 10 間有店面餐廳 · 中壢 / 平鎮</p>
+  <div class="hero-rule"></div>
+</div>
+
+<div class="filter-bar">
+  <button class="filter-btn active" data-cat="all" onclick="filterCards('all', this)">全部</button>
+  <button class="filter-btn" data-cat="早午餐" onclick="filterCards('早午餐', this)">早午餐</button>
+  <button class="filter-btn" data-cat="義式" onclick="filterCards('義式', this)">義式料理</button>
+  <button class="filter-btn" data-cat="日式" onclick="filterCards('日式', this)">日式</button>
+  <button class="filter-btn" data-cat="台式" onclick="filterCards('台式', this)">台式</button>
+  <button class="filter-btn" data-cat="港式" onclick="filterCards('港式', this)">港式</button>
+  <button class="filter-btn" data-cat="美式" onclick="filterCards('美式', this)">美式</button>
+</div>
+
+<div class="layout">
+  <div id="map"></div>
+  <div class="list-panel">
+    <div class="list-header">共 10 間餐廳 · 點擊查看詳情</div>
+    <div id="card-list"></div>
+  </div>
+</div>
+
+<script>
+const YZU = { lat: 24.9703, lng: 121.2635 };
+
+const restaurants = [
+  {
+    id: 0,
+    name: "沐夏廚房",
+    tags: ["義式料理", "披薩"],
+    cat: "義式",
+    rating: 4.9,
+    ratingCount: 938,
+    address: "中壢區興仁路二段100巷1號2樓",
+    hours: "一、三～五 12:00–14:00, 17:00–20:00 | 日 12:00–14:00, 17:00–20:00",
+    phone: "+886 930 593 325",
+    lat: 24.966626,
+    lng: 121.262668,
+    placeId: "ChIJ4_1NyXIZaDQRyhO3RFY6rUc",
+    photo: "https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=PHOTO_REF&key=",
+    gmapUrl: "https://maps.google.com/?cid=14239491568427745226",
+    imgFallback: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400&q=80"
+  },
+  {
+    id: 1,
+    name: "mummum滿²",
+    tags: ["早午餐", "輕食"],
+    cat: "早午餐",
+    rating: 4.5,
+    ratingCount: 1149,
+    address: "中壢區興仁路二段73號",
+    hours: "每日 09:00–17:00",
+    phone: "+886 3 462 3775",
+    lat: 24.966998,
+    lng: 121.262725,
+    placeId: "ChIJpbaxgaoYaDQR0WkQE8eKNYU",
+    gmapUrl: "https://maps.google.com/?cid=9621483879640752593",
+    imgFallback: "https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?w=400&q=80"
+  },
+  {
+    id: 2,
+    name: "樂在Lezy豐盛早午餐",
+    tags: ["早午餐", "甜點"],
+    cat: "早午餐",
+    rating: 4.8,
+    ratingCount: 984,
+    address: "中壢區興安二街11號",
+    hours: "一、三～六 10:00–15:00",
+    phone: "+886 919 913 795",
+    lat: 24.966277,
+    lng: 121.262695,
+    placeId: "ChIJqxGqqRMjaDQRWw8MmnnFRrg",
+    gmapUrl: "https://maps.google.com/?cid=14983866754698534743",
+    imgFallback: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=400&q=80"
+  },
+  {
+    id: 3,
+    name: "此木CIMU 寵物友善餐廳",
+    tags: ["早午餐", "義式", "寵物友善"],
+    cat: "義式",
+    rating: 4.8,
+    ratingCount: 250,
+    address: "中壢區興仁路二段67巷38號",
+    hours: "每日 10:00–18:00",
+    phone: "+886 3 435 9598",
+    lat: 24.967181,
+    lng: 121.264021,
+    placeId: "ChIJcRZC_rMZaDQR326JHhAl264",
+    gmapUrl: "https://maps.google.com/?cid=16196196613131747371",
+    imgFallback: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=400&q=80"
+  },
+  {
+    id: 4,
+    name: "叉奔炒飯",
+    tags: ["台式", "炒飯", "合菜"],
+    cat: "台式",
+    rating: 4.4,
+    ratingCount: 248,
+    address: "中壢區興安一街8巷13號",
+    hours: "一、五～日 11:30–14:00, 17:00–20:30",
+    phone: "+886 903 329 680",
+    lat: 24.967030,
+    lng: 121.263610,
+    placeId: "ChIJOT81JPEZaDQRE2p6yQ4epkU",
+    gmapUrl: "https://maps.google.com/?cid=10832879684571399955",
+    imgFallback: "https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=400&q=80"
+  },
+  {
+    id: 5,
+    name: "武田信玄",
+    tags: ["日式", "定食", "生魚片"],
+    cat: "日式",
+    rating: 4.9,
+    ratingCount: 16154,
+    address: "中壢區中山東路三段67號",
+    hours: "每日 11:30–14:30, 17:30–21:30",
+    phone: "+886 3 466 2633",
+    lat: 24.944797,
+    lng: 121.248249,
+    placeId: "ChIJvaZb9G4iaDQRWLP6gVclcJk",
+    gmapUrl: "https://maps.google.com/?cid=7349289665040956499",
+    imgFallback: "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=400&q=80"
+  },
+  {
+    id: 6,
+    name: "辛梅阿嬤的味道",
+    tags: ["台式", "魯肉飯", "小吃"],
+    cat: "台式",
+    rating: 4.6,
+    ratingCount: 10648,
+    address: "平鎮區環南路167號",
+    hours: "每日 11:30–14:00, 17:00–20:00",
+    phone: "+886 3 495 1188",
+    lat: 24.953271,
+    lng: 121.206936,
+    placeId: "ChIJcyatVC0jaDQRuq6aaDDgE1E",
+    gmapUrl: "https://maps.google.com/?cid=16521012003965468986",
+    imgFallback: "https://images.unsplash.com/photo-1569050467447-ce54b3bbc37d?w=400&q=80"
+  },
+  {
+    id: 7,
+    name: "香港西多士茶餐廳",
+    tags: ["港式", "點心", "奶茶"],
+    cat: "港式",
+    rating: 4.8,
+    ratingCount: 3674,
+    address: "平鎮區延平路一段203號",
+    hours: "一、四～日 11:30–21:00",
+    phone: "+886 3 422 8658",
+    lat: 24.950445,
+    lng: 121.216155,
+    placeId: "ChIJYYvSzBQjaDQR8_PEIUL1beE",
+    gmapUrl: "https://maps.google.com/?cid=8003483291978218483",
+    imgFallback: "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=400&q=80"
+  },
+  {
+    id: 8,
+    name: "DAVID DINER",
+    tags: ["美式", "漢堡", "排骨"],
+    cat: "美式",
+    rating: 4.5,
+    ratingCount: 1063,
+    address: "中壢區協同街43號",
+    hours: "二～五 12:00–22:00 | 六～日 11:30–22:00",
+    phone: "+886 3 456 1588",
+    lat: 24.953954,
+    lng: 121.239053,
+    placeId: "ChIJm1aFQhUiaDQRmfL1DS6q_60",
+    gmapUrl: "https://maps.google.com/?cid=5282499665028685734",
+    imgFallback: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&q=80"
+  },
+  {
+    id: 9,
+    name: "川耗仔食府",
+    tags: ["台式", "海鮮", "合菜"],
+    cat: "台式",
+    rating: 4.9,
+    ratingCount: 3997,
+    address: "平鎮區延平路二段77號",
+    hours: "一～三、五～日 11:30–14:00, 17:00–22:00",
+    phone: "+886 3 493 8818",
+    lat: 24.949728,
+    lng: 121.212680,
+    placeId: "ChIJVY7NcrIjaDQRa7hyjEG9D8Y",
+    gmapUrl: "https://maps.google.com/?cid=7573497521716840811",
+    imgFallback: "https://images.unsplash.com/photo-1534482421-64566f976cfa?w=400&q=80"
+  }
+];
+
+function starsHtml(rating) {
+  const full = Math.floor(rating);
+  const half = rating - full >= 0.5;
+  let s = '';
+  for (let i = 0; i < full; i++) s += '★';
+  if (half) s += '☆';
+  return s;
+}
+
+function buildCards() {
+  const list = document.getElementById('card-list');
+  list.innerHTML = '';
+  const activeBtn = document.querySelector('.filter-btn.active');
+  const active = activeBtn.dataset.cat || 'all';
+  restaurants.forEach((r, i) => {
+    if (active !== 'all' && r.cat !== active) return;
+    const div = document.createElement('a');
+    div.className = 'restaurant-card';
+    div.href = r.gmapUrl;
+    div.target = '_blank';
+    div.rel = 'noopener noreferrer';
+    div.dataset.id = r.id;
+    div.innerHTML = `
+      <img class="card-img" src="${r.imgFallback}" alt="${r.name}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=80'" />
+      <div class="card-body">
+        <div class="card-name">${r.name}</div>
+        <div class="card-tags">${r.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>
+        <div class="card-meta">
+          <span class="stars">${starsHtml(r.rating)}</span>
+          <span>${r.rating} (${r.ratingCount.toLocaleString()})</span>
+        </div>
+        <div class="card-address">${r.address}</div>
+      </div>
+    `;
+    div.addEventListener('click', (e) => {
+      document.querySelectorAll('.restaurant-card').forEach(c => c.classList.remove('highlighted'));
+      div.classList.add('highlighted');
+    });
+    list.appendChild(div);
+  });
+}
+
+function filterCards(cat, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  buildCards();
+  if (window._markers) {
+    restaurants.forEach(r => {
+      const m = window._markers[r.id];
+      if (!m) return;
+      if (cat === 'all' || r.cat === cat) {
+        m.addTo(window._map);
+      } else {
+        m.remove();
+      }
+    });
+  }
+}
+
+function initMap() {
+  const map = L.map('map', { zoomControl: false }).setView([YZU.lat, YZU.lng], 14);
+  L.control.zoom({ position: 'topright' }).addTo(map);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 19
+  }).addTo(map);
+
+  window._map = map;
+  window._markers = {};
+
+  // YZU marker
+  const yzuIcon = L.divIcon({
+    html: `<div style="background:#1a1208;color:#fff;border:2px solid #fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;font-family:'Noto Sans TC',sans-serif;box-shadow:0 2px 6px #0004;white-space:nowrap;">元智</div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    className: ''
+  });
+  L.marker([YZU.lat, YZU.lng], { icon: yzuIcon, zIndexOffset: 999 }).addTo(map)
+    .bindTooltip('元智大學', { permanent: false });
+
+  // 15-min radius circle (~4km)
+  L.circle([YZU.lat, YZU.lng], {
+    radius: 4200,
+    color: '#c84b2f',
+    weight: 1.5,
+    opacity: 0.4,
+    fillColor: '#c84b2f',
+    fillOpacity: 0.04
+  }).addTo(map);
+
+  const pinIcon = L.divIcon({
+    html: `<svg viewBox="0 0 24 24" width="28" height="36" xmlns="http://www.w3.org/2000/svg"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="#c84b2f" stroke="#fff" stroke-width="0.8"/></svg>`,
+    iconSize: [28, 36],
+    iconAnchor: [14, 36],
+    popupAnchor: [0, -36],
+    className: ''
+  });
+
+  restaurants.forEach((r) => {
+    const marker = L.marker([r.lat, r.lng], { icon: pinIcon }).addTo(map);
+    window._markers[r.id] = marker;
+
+    const popupHtml = `<div class="popup">
+      <img src="${r.imgFallback}" alt="${r.name}" onerror="this.style.display='none'" />
+      <div class="popup-name">${r.name}</div>
+      <div class="popup-rating">${starsHtml(r.rating)} ${r.rating} (${r.ratingCount.toLocaleString()}評)</div>
+      <div class="popup-addr">📍 ${r.address}</div>
+      <div class="popup-hours">🕐 ${r.hours}</div>
+      <a class="popup-link" href="${r.gmapUrl}" target="_blank" rel="noopener">Google Maps →</a>
+    </div>`;
+
+    marker.bindPopup(popupHtml, { maxWidth: 260 });
+
+    marker.on('click', () => {
+      document.querySelectorAll('.restaurant-card').forEach(c => c.classList.remove('highlighted'));
+      const card = document.querySelector(`.restaurant-card[data-id="${r.id}"]`);
+      if (card) { card.classList.add('highlighted'); card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    });
+  });
+
+  buildCards();
+}
+
+// Card click → pan map
+document.addEventListener('click', (e) => {
+  const card = e.target.closest('.restaurant-card');
+  if (!card || !window._map || !window._markers) return;
+  const id = parseInt(card.dataset.id);
+  const r = restaurants.find(x => x.id === id);
+  if (!r) return;
+  window._map.setView([r.lat, r.lng], 16, { animate: true });
+  const marker = window._markers[id];
+  if (marker) marker.openPopup();
+});
+
+window.addEventListener('DOMContentLoaded', initMap);
+</script>
+
+</body>
+</html>
